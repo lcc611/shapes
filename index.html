@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>圖形拼砌方格紙｜小學四年級數學互動教具</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入清晰無襯線字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #FAF6EC;
+      font-family: 'Noto Sans TC', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 防止 iPad 拖曳或畫圖時觸發瀏覽器捲動與縮放 */
+    .touch-canvas {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 側邊欄美觀捲軸 */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+
+    /* 圖卡互動游標與選中陰影 */
+    .shape-group {
+      cursor: grab;
+      transition: filter 0.12s ease;
+    }
+    .shape-group:active {
+      cursor: grabbing;
+    }
+    .shape-group.selected {
+      filter: drop-shadow(0 6px 12px rgba(30, 58, 138, 0.22));
+    }
+
+    .rotate-handle {
+      cursor: grab;
+    }
+    .rotate-handle:active {
+      cursor: grabbing;
+    }
+
+    /* 畫圖模式起點呼吸提示環 */
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.9; }
+      75% { transform: scale(1.7); opacity: 0; }
+      100% { transform: scale(1.7); opacity: 0; }
+    }
+    .pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.4s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+
+    /* Toast 提示動畫 */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 14px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-enter {
+      animation: toastIn 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-[100dvh] w-screen bg-[#FAF6EC] text-slate-800">
+
+  <!-- ==================== 頂部導覽列 ==================== -->
+  <header class="flex-none bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm z-30">
+    <!-- 左側標題 -->
+    <div class="flex items-center gap-2.5">
+      <button onclick="toggleSidebar()" class="md:hidden p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#1E3A8A]" aria-label="切換圖卡列">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+      <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#1E3A8A] flex items-center justify-center text-white shadow-sm flex-none">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="12" y1="3" x2="12" y2="21"></line>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold text-[#1E3A8A] leading-tight">圖形拼砌方格紙</h1>
+        <p class="text-[11px] text-slate-500 hidden sm:block leading-none mt-0.5">小四數學互動輔助教具</p>
+      </div>
+    </div>
+
+    <!-- 中央：同版面模式切換（拼砌模式 / 畫新圖案） -->
+    <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+      <button id="btn-mode-play" onclick="setMode('play')" class="px-3.5 sm:px-5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-[#1E3A8A] text-white shadow-sm flex items-center gap-1.5">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 9l-3 3 3 3M9 5l3-3 3 3M19 9l3 3-3 3M9 19l3 3 3-3M2 12h20M12 2v20"></path>
+        </svg>
+        拼砌模式
+      </button>
+      <button id="btn-mode-draw" onclick="setMode('draw')" class="px-3.5 sm:px-5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-[#1E3A8A] flex items-center gap-1.5">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 19l7-7 3 3-7 7-3-3z"></path>
+          <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
+          <path d="M2 2l7.586 7.586"></path>
+        </svg>
+        畫新圖案
+      </button>
+    </div>
+
+    <!-- 右側：常駐規則提示（不可反轉） -->
+    <div class="flex items-center gap-1.5 bg-rose-50 border border-rose-200 text-rose-800 px-3 py-1.5 rounded-xl text-xs font-bold">
+      <svg class="flex-none text-rose-600" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+      </svg>
+      <span>規則：只可平面旋轉，不可前後反轉</span>
+    </div>
+  </header>
+
+  <!-- ==================== 主工作區（單頁版面） ==================== -->
+  <main class="flex-1 flex overflow-hidden relative">
+
+    <!-- 左側：常用圖卡列（點擊即加入方格紙） -->
+    <aside id="shape-sidebar" class="w-56 sm:w-60 bg-white border-r border-slate-200 flex flex-col h-full z-20 transition-transform duration-200 absolute md:relative inset-y-0 left-0 -translate-x-full md:translate-x-0 shadow-xl md:shadow-none">
+      <div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-bold text-[#1E3A8A]">常用圖卡</h2>
+          <p class="text-[11px] text-slate-400">點擊加入方格紙</p>
+        </div>
+        <button onclick="toggleSidebar()" class="md:hidden p-1 text-slate-400 hover:text-slate-600">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- 內置整數格圖卡清單 -->
+      <div id="shape-palette-grid" class="flex-1 overflow-y-auto custom-scroll p-2.5 grid grid-cols-2 gap-2 content-start">
+        <!-- 由 JS 動態產生 -->
+      </div>
+    </aside>
+
+    <!-- 手機版側欄遮罩 -->
+    <div id="sidebar-backdrop" onclick="toggleSidebar()" class="hidden fixed inset-0 bg-slate-900/25 z-10 md:hidden"></div>
+
+    <!-- 右側：米白色方格紙主畫布區 -->
+    <section class="flex-1 flex flex-col h-full relative overflow-hidden bg-[#FAF6EC]">
+
+      <!-- 畫布頂部次工具列：依模式自動顯示「拼砌工具」或「畫新圖案工具」 -->
+      <div class="flex-none bg-white/90 backdrop-blur border-b border-[#E5DEC9] px-3 py-2 flex flex-wrap items-center justify-between gap-2 z-10">
+
+        <!-- 拼砌模式工具列 -->
+        <div id="play-topbar" class="w-full flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button id="btn-grid-snap" onclick="toggleGridSnap()" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-xs">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                <line x1="3" y1="9" x2="21" y2="9"></line>
+                <line x1="3" y1="15" x2="21" y2="15"></line>
+                <line x1="9" y1="3" x2="9" y2="21"></line>
+                <line x1="15" y1="3" x2="15" y2="21"></line>
+              </svg>
+              對齊格線：開
+            </button>
+            <span class="text-xs text-slate-500 hidden sm:inline">拖曳圖卡會自動貼齊方格點</span>
+          </div>
+
+          <button onclick="requestClearCanvas()" class="px-3 py-1.5 rounded-xl text-xs font-bold border bg-white text-rose-700 border-rose-200 hover:bg-rose-50 active:scale-95 transition-all flex items-center gap-1">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+            </svg>
+            清空畫布
+          </button>
+        </div>
+
+        <!-- 畫新圖案工具列（同版面直接顯示） -->
+        <div id="draw-topbar" class="hidden w-full flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-[#1E3A8A]">選擇顏色：</span>
+            <div id="draw-color-picker" class="flex items-center gap-1.5">
+              <!-- 由 JS 產生 6 種顏色 -->
+            </div>
+            <span id="draw-hint-text" class="text-xs font-bold text-slate-600 ml-1 hidden sm:inline">點擊方格點描繪頂點，點回起點即完成</span>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button onclick="undoDrawPoint()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 active:scale-95">
+              復原上一步
+            </button>
+            <button id="btn-finish-draw" onclick="finishDrawShape()" disabled class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 shadow-xs">
+              完成圖案
+            </button>
+            <button onclick="cancelDrawMode()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 active:scale-95">
+              取消
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 主 SVG 方格紙畫布 -->
+      <div id="canvas-wrapper" class="flex-1 relative overflow-hidden touch-canvas">
+        <svg id="grid-svg" class="w-full h-full block touch-canvas">
+          <defs>
+            <!-- 標準 40px 方格紙格線與格點 -->
+            <pattern id="square-grid-pattern" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#E5DEC9" stroke-width="1.2" />
+              <circle cx="0" cy="0" r="1.6" fill="#C9BFA5" />
+            </pattern>
+          </defs>
+
+          <!-- 米白方格紙底層 -->
+          <rect width="100%" height="100%" fill="#FAF6EC" />
+          <rect width="100%" height="100%" fill="url(#square-grid-pattern)" />
+
+          <!-- 圖卡圖層 -->
+          <g id="shapes-layer"></g>
+
+          <!-- 畫新圖案互動層（僅在畫圖模式顯示） -->
+          <g id="draw-layer"></g>
+
+          <!-- 選中圖卡的旋轉手柄與高亮層 -->
+          <g id="controls-layer"></g>
+        </svg>
+
+        <!-- 底部浮動操作列（拼砌模式專用） -->
+        <div id="floating-toolbar" class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur border border-slate-200 shadow-lg rounded-2xl px-2.5 py-2 flex items-center gap-1 sm:gap-1.5 max-w-[96%] overflow-x-auto z-10">
+          <span id="toolbar-empty-hint" class="text-xs font-bold text-slate-400 px-2.5 whitespace-nowrap">點選圖卡以旋轉、複製或刪除</span>
+          <div id="toolbar-buttons" class="hidden items-center gap-1 sm:gap-1.5">
+            <button onclick="rotateSelected(-90)" class="px-2.5 sm:px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 active:scale-95 text-xs sm:text-sm font-bold text-[#1E3A8A] whitespace-nowrap transition-all">
+              ↺ 向左轉 90°
+            </button>
+            <button onclick="rotateSelected(90)" class="px-2.5 sm:px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 active:scale-95 text-xs sm:text-sm font-bold text-[#1E3A8A] whitespace-nowrap transition-all">
+              ↻ 向右轉 90°
+            </button>
+            <div class="w-px h-6 bg-slate-200 mx-0.5"></div>
+            <button onclick="rotateSelected(-15)" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-xs sm:text-sm font-bold text-slate-700 whitespace-nowrap transition-all">
+              ↺ 微調 15°
+            </button>
+            <button onclick="rotateSelected(15)" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-xs sm:text-sm font-bold text-slate-700 whitespace-nowrap transition-all">
+              ↻ 微調 15°
+            </button>
+            <div class="w-px h-6 bg-slate-200 mx-0.5"></div>
+            <button onclick="duplicateSelected()" class="px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-xs sm:text-sm font-bold text-emerald-700 whitespace-nowrap transition-all">
+              複製
+            </button>
+            <button onclick="deleteSelected()" class="px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 active:scale-95 text-xs sm:text-sm font-bold text-rose-700 whitespace-nowrap transition-all">
+              刪除
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== 輕量 Toast 提示 ==================== -->
+  <div id="toast-container" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
+
+  <!-- ==================== 自訂確認視窗（取代 confirm） ==================== -->
+  <div id="confirm-modal" class="hidden fixed inset-0 bg-slate-900/35 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl border border-slate-200">
+      <h3 class="text-base font-bold text-slate-800 mb-1.5">清空方格紙</h3>
+      <p class="text-sm text-slate-600 mb-4">確定要移除方格紙上所有圖卡嗎？</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">取消</button>
+        <button onclick="confirmClearCanvas()" class="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 text-white hover:bg-rose-700">確定清空</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 核心 JavaScript ==================== -->
+  <script>
+    /*************************************************************************
+     * 1. 常數、配色與整數方格常用圖卡定義
+     *************************************************************************/
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const GRID_SIZE = 40; // 每格 40px，與 SVG 方格紙背景完全一致
+
+    // 6 種柔和幾何配色（搭配半透明填色，疊合時仍能看清下方方格線）
+    const COLORS = [
+      { id: "pink",   name: "粉紅",   fill: "#FBCFE8", stroke: "#BE185D" },
+      { id: "mint",   name: "薄荷綠", fill: "#99F6E4", stroke: "#0F766E" },
+      { id: "yellow", name: "鵝黃",   fill: "#FEF08A", stroke: "#A16207" },
+      { id: "blue",   name: "天藍",   fill: "#BFDBFE", stroke: "#1D4ED8" },
+      { id: "purple", name: "淺紫",   fill: "#E9D5FF", stroke: "#7E22CE" },
+      { id: "coral",  name: "珊瑚橙", fill: "#FED7AA", stroke: "#C2410C" }
+    ];
+
+    // 所有內置常用圖卡均以「整數方格座標」定義，確保上下左右邊完美貼合方格線
+    const BUILTIN_SHAPES = [
+      {
+        id: "square_2x2",
+        name: "正方形",
+        sizeTag: "2×2 格",
+        colorId: "blue",
+        gridPoints: [[0, 0], [2, 0], [2, 2], [0, 2]]
+      },
+      {
+        id: "rect_3x2",
+        name: "長方形",
+        sizeTag: "3×2 格",
+        colorId: "purple",
+        gridPoints: [[0, 0], [3, 0], [3, 2], [0, 2]]
+      },
+      {
+        id: "rtri_2x2",
+        name: "直角三角形",
+        sizeTag: "底2 高2",
+        colorId: "mint",
+        gridPoints: [[0, 0], [0, 2], [2, 2]]
+      },
+      {
+        id: "rtri_3x2",
+        name: "直角三角形",
+        sizeTag: "底3 高2",
+        colorId: "coral",
+        gridPoints: [[0, 0], [0, 2], [3, 2]]
+      },
+      {
+        id: "isotri_4x2",
+        name: "等腰三角形",
+        sizeTag: "底4 高2",
+        colorId: "yellow",
+        gridPoints: [[2, 0], [4, 2], [0, 2]]
+      },
+      {
+        id: "para_3x2",
+        name: "平行四邊形",
+        sizeTag: "底3 高2",
+        colorId: "purple",
+        gridPoints: [[1, 0], [4, 0], [3, 2], [0, 2]]
+      },
+      {
+        id: "rtrap_2_3_2",
+        name: "直角梯形",
+        sizeTag: "2 / 3 / 高2",
+        colorId: "blue",
+        gridPoints: [[0, 0], [2, 0], [3, 2], [0, 2]]
+      },
+      {
+        id: "isotrap_2_4_2",
+        name: "等腰梯形",
+        sizeTag: "2 / 4 / 高2",
+        colorId: "pink",
+        gridPoints: [[1, 0], [3, 0], [4, 2], [0, 2]]
+      },
+      {
+        id: "rhombus_2x4",
+        name: "菱形",
+        sizeTag: "寬2 高4",
+        colorId: "mint",
+        gridPoints: [[1, 0], [2, 2], [1, 4], [0, 2]]
+      }
+    ];
+
+    /*************************************************************************
+     * 2. 應用程式狀態
+     *************************************************************************/
+    const state = {
+      mode: "play",          // "play" | "draw"
+      gridSnap: true,        // 自動對齊方格紙格點（預設開啟）
+      shapes: [],            // 方格紙上的圖卡實例
+      selectedId: null,      // 當前選中的圖卡 ID
+      nextId: 1,
+      drag: null,            // { type: 'move'|'rotate', id, startX, startY, origX, origY, origRot, startAngle }
+
+      // 同版面「畫新圖案」狀態
+      draw: {
+        colorId: "pink",
+        points: [],          // [{gx, gy}] 整數格點座標
+        hoverGrid: null      // {gx, gy} 滑鼠/指標即時預覽格點
+      }
+    };
+
+    /*************************************************************************
+     * 3. 幾何計算與嚴格方格對齊工具
+     *************************************************************************/
+    /**
+     * 將整數格點陣列轉換為以包圍盒中心為原點 (0,0) 的本地像素頂點
+     * 這樣旋轉時會在圖卡中心原地旋轉
+     */
+    function gridPointsToLocalPixels(gridPoints) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      gridPoints.forEach(([gx, gy]) => {
+        const px = gx * GRID_SIZE;
+        const py = gy * GRID_SIZE;
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      });
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      const localPoints = gridPoints.map(([gx, gy]) => [
+        gx * GRID_SIZE - cx,
+        gy * GRID_SIZE - cy
+      ]);
+      return { localPoints, cx, cy };
+    }
+
+    /**
+     * 取得圖卡在世界座標系中的所有頂點（僅支援平面旋轉與平移，絕無翻轉）
+     */
+    function getWorldVertices(shape) {
+      const rad = (shape.rotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      return shape.points.map(([px, py]) => [
+        shape.x + px * cos - py * sin,
+        shape.y + px * sin + py * cos
+      ]);
+    }
+
+    /**
+     * 嚴格將圖卡對齊方格紙格點：
+     * 只要將第一個頂點對齊最接近的 (k * 40, m * 40)，
+     * 在 0° / 90° / 180° / 270° 時，所有整數格頂點都會 100% 精準落在格點與格線上！
+     */
+    function snapShapeToGrid(shape) {
+      const verts = getWorldVertices(shape);
+      if (verts.length === 0) return;
+      const [v0x, v0y] = verts[0];
+      const targetX = Math.round(v0x / GRID_SIZE) * GRID_SIZE;
+      const targetY = Math.round(v0y / GRID_SIZE) * GRID_SIZE;
+      shape.x += (targetX - v0x);
+      shape.y += (targetY - v0y);
+    }
+
+    function getSVGCoords(clientX, clientY) {
+      const rect = document.getElementById("grid-svg").getBoundingClientRect();
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top
+      };
+    }
+
+    /*************************************************************************
+     * 4. UI 通知與確認視窗
+     *************************************************************************/
+    function showToast(msg) {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      el.className = "toast-enter px-4 py-2 rounded-xl bg-[#1E3A8A] text-white text-xs sm:text-sm font-bold shadow-lg whitespace-nowrap";
+      el.textContent = msg;
+      container.innerHTML = "";
+      container.appendChild(el);
+      setTimeout(() => {
+        if (el.parentNode === container) {
+          el.style.transition = "opacity 0.25s";
+          el.style.opacity = "0";
+          setTimeout(() => el.remove(), 260);
+        }
+      }, 1900);
+    }
+
+    function requestClearCanvas() {
+      if (state.shapes.length === 0) {
+        showToast("方格紙已經是空的");
+        return;
+      }
+      document.getElementById("confirm-modal").classList.remove("hidden");
+    }
+
+    function closeConfirmModal() {
+      document.getElementById("confirm-modal").classList.add("hidden");
+    }
+
+    function confirmClearCanvas() {
+      state.shapes = [];
+      state.selectedId = null;
+      closeConfirmModal();
+      renderCanvas();
+      updateBottomToolbar();
+      showToast("已清空方格紙");
+    }
+
+    function toggleSidebar() {
+      const sb = document.getElementById("shape-sidebar");
+      const bd = document.getElementById("sidebar-backdrop");
+      const closed = sb.classList.contains("-translate-x-full");
+      if (closed) {
+        sb.classList.remove("-translate-x-full");
+        bd.classList.remove("hidden");
+      } else {
+        sb.classList.add("-translate-x-full");
+        bd.classList.add("hidden");
+      }
+    }
+
+    function closeSidebarOnMobile() {
+      if (window.innerWidth < 768) {
+        document.getElementById("shape-sidebar").classList.add("-translate-x-full");
+        document.getElementById("sidebar-backdrop").classList.add("hidden");
+      }
+    }
+
+    /*************************************************************************
+     * 5. 模式切換（拼砌模式 / 畫新圖案）
+     *************************************************************************/
+    function setMode(mode) {
+      state.mode = mode;
+      const btnPlay = document.getElementById("btn-mode-play");
+      const btnDraw = document.getElementById("btn-mode-draw");
+      const playTopbar = document.getElementById("play-topbar");
+      const drawTopbar = document.getElementById("draw-topbar");
+      const floatingBar = document.getElementById("floating-toolbar");
+
+      if (mode === "play") {
+        btnPlay.className = "px-3.5 sm:px-5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-[#1E3A8A] text-white shadow-sm flex items-center gap-1.5";
+        btnDraw.className = "px-3.5 sm:px-5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-[#1E3A8A] flex items-center gap-1.5";
+        playTopbar.classList.remove("hidden");
+        playTopbar.classList.add("flex");
+        drawTopbar.classList.add("hidden");
+        drawTopbar.classList.remove("flex");
+        floatingBar.classList.remove("hidden");
+        state.draw.points = [];
+        state.draw.hoverGrid = null;
+      } else {
+        btnDraw.className = "px-3.5 sm:px-5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-[#1E3A8A] text-white shadow-sm flex items-center gap-1.5";
+        btnPlay.className = "px-3.5 sm:px-5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-[#1E3A8A] flex items-center gap-1.5";
+        playTopbar.classList.add("hidden");
+        playTopbar.classList.remove("flex");
+        drawTopbar.classList.remove("hidden");
+        drawTopbar.classList.add("flex");
+        floatingBar.classList.add("hidden");
+        state.selectedId = null;
+        state.draw.points = [];
+        state.draw.hoverGrid = null;
+        closeSidebarOnMobile();
+      }
+
+      renderCanvas();
+      updateBottomToolbar();
+      updateDrawControlsUI();
+    }
+
+    function toggleGridSnap() {
+      state.gridSnap = !state.gridSnap;
+      const btn = document.getElementById("btn-grid-snap");
+      if (state.gridSnap) {
+        btn.className = "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-xs";
+        btn.lastChild.textContent = " 對齊格線：開";
+      } else {
+        btn.className = "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 bg-white text-slate-700 border-slate-300 hover:bg-slate-50";
+        btn.lastChild.textContent = " 對齊格線：關";
+      }
+    }
+
+    /*************************************************************************
+     * 6. 左側常用圖卡列渲染與加入畫布
+     *************************************************************************/
+    function createPreviewSVG(gridPoints, colorId) {
+      const color = COLORS.find(c => c.id === colorId) || COLORS[0];
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      gridPoints.forEach(([x, y]) => {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      });
+      const w = Math.max(maxX - minX, 1);
+      const h = Math.max(maxY - minY, 1);
+      const pad = 0.45;
+      const pts = gridPoints.map(([x, y]) => `${x},${y}`).join(" ");
+      return `
+        <svg width="46" height="40" viewBox="${minX - pad} ${minY - pad} ${w + pad * 2} ${h + pad * 2}" class="mx-auto block overflow-visible">
+          <polygon points="${pts}" fill="${color.fill}" fill-opacity="0.78" stroke="${color.stroke}" stroke-width="0.18" stroke-linejoin="round" />
+        </svg>
+      `;
+    }
+
+    function renderPalette() {
+      const grid = document.getElementById("shape-palette-grid");
+      grid.innerHTML = "";
+      BUILTIN_SHAPES.forEach((item) => {
+        const btn = document.createElement("button");
+        btn.className = "bg-white hover:bg-blue-50/70 border border-slate-200 hover:border-[#1E3A8A] rounded-xl p-2 flex flex-col items-center justify-center gap-1 transition-all active:scale-95";
+        btn.onclick = () => {
+          if (state.mode === "draw") setMode("play");
+          addBuiltinShape(item);
+          closeSidebarOnMobile();
+        };
+        btn.innerHTML = `
+          <div class="h-10 flex items-center justify-center">
+            ${createPreviewSVG(item.gridPoints, item.colorId)}
+          </div>
+          <div class="text-[11px] font-bold text-slate-800 leading-tight">${item.name}</div>
+          <div class="text-[10px] text-slate-400 leading-none">${item.sizeTag}</div>
+        `;
+        grid.appendChild(btn);
+      });
+    }
+
+    function addBuiltinShape(item) {
+      const svg = document.getElementById("grid-svg");
+      const rect = svg.getBoundingClientRect();
+      const centerX = rect.width > 0 ? rect.width / 2 : 360;
+      const centerY = rect.height > 0 ? rect.height / 2 - 20 : 240;
+
+      // 稍微錯開避免每次疊在完全同一格
+      const offsetCells = (state.shapes.length % 4) - 1;
+      const { localPoints } = gridPointsToLocalPixels(item.gridPoints);
+
+      const newShape = {
+        id: `s_${state.nextId++}`,
+        colorId: item.colorId,
+        points: localPoints,
+        x: centerX + offsetCells * GRID_SIZE,
+        y: centerY + offsetCells * GRID_SIZE,
+        rotation: 0
+      };
+
+      // 強制精準對齊方格紙格點
+      snapShapeToGrid(newShape);
+
+      state.shapes.push(newShape);
+      state.selectedId = newShape.id;
+      renderCanvas();
+      updateBottomToolbar();
+    }
+
+    /*************************************************************************
+     * 7. 畫布渲染：圖卡層、選中旋轉手柄層、同版面畫圖層
+     *************************************************************************/
+    function renderCanvas() {
+      renderShapesLayer();
+      renderControlsLayer();
+      renderDrawLayer();
+    }
+
+    function renderShapesLayer() {
+      const layer = document.getElementById("shapes-layer");
+      layer.innerHTML = "";
+      // 畫新圖案時，既有圖卡保持可見但暫時不攔截點擊，方便學生對照方格畫新圖形
+      layer.style.pointerEvents = state.mode === "draw" ? "none" : "auto";
+      layer.style.opacity = state.mode === "draw" ? "0.65" : "1";
+
+      state.shapes.forEach((shape) => {
+        const color = COLORS.find(c => c.id === shape.colorId) || COLORS[0];
+        const isSelected = state.mode === "play" && shape.id === state.selectedId;
+
+        const g = document.createElementNS(SVG_NS, "g");
+        g.setAttribute("class", `shape-group ${isSelected ? "selected" : ""}`);
+        g.setAttribute("transform", `translate(${shape.x}, ${shape.y}) rotate(${shape.rotation})`);
+
+        // 多邊形本體（半透明質感，清楚透出下方方格線）
+        const poly = document.createElementNS(SVG_NS, "polygon");
+        poly.setAttribute("points", shape.points.map(p => `${p[0]},${p[1]}`).join(" "));
+        poly.setAttribute("fill", color.fill);
+        poly.setAttribute("fill-opacity", "0.72");
+        poly.setAttribute("stroke", isSelected ? "#1E3A8A" : color.stroke);
+        poly.setAttribute("stroke-width", isSelected ? "3.2" : "2.4");
+        poly.setAttribute("stroke-linejoin", "round");
+        g.appendChild(poly);
+
+        // 選中時加上清晰外圍虛線框提示
+        if (isSelected) {
+          const outline = document.createElementNS(SVG_NS, "polygon");
+          outline.setAttribute("points", shape.points.map(p => `${p[0]},${p[1]}`).join(" "));
+          outline.setAttribute("fill", "none");
+          outline.setAttribute("stroke", "#FFFFFF");
+          outline.setAttribute("stroke-width", "1.4");
+          outline.setAttribute("stroke-dasharray", "5 4");
+          outline.setAttribute("pointer-events", "none");
+          g.appendChild(outline);
+        }
+
+        g.addEventListener("pointerdown", (e) => onShapePointerDown(e, shape.id));
+        layer.appendChild(g);
+      });
+    }
+
+    function renderControlsLayer() {
+      const layer = document.getElementById("controls-layer");
+      layer.innerHTML = "";
+      if (state.mode !== "play" || !state.selectedId) return;
+
+      const shape = state.shapes.find(s => s.id === state.selectedId);
+      if (!shape) return;
+
+      const verts = getWorldVertices(shape);
+      let minY = Infinity;
+      verts.forEach(v => { if (v[1] < minY) minY = v[1]; });
+
+      const hx = shape.x;
+      const hy = minY - 36;
+
+      // 連接虛線
+      const stem = document.createElementNS(SVG_NS, "line");
+      stem.setAttribute("x1", shape.x);
+      stem.setAttribute("y1", minY);
+      stem.setAttribute("x2", hx);
+      stem.setAttribute("y2", hy + 15);
+      stem.setAttribute("stroke", "#1E3A8A");
+      stem.setAttribute("stroke-width", "2");
+      stem.setAttribute("stroke-dasharray", "4 3");
+      layer.appendChild(stem);
+
+      // 旋轉手柄（加大觸控熱區方便 iPad 手指操作）
+      const handleG = document.createElementNS(SVG_NS, "g");
+      handleG.setAttribute("class", "rotate-handle");
+      handleG.setAttribute("transform", `translate(${hx}, ${hy})`);
+
+      const hit = document.createElementNS(SVG_NS, "circle");
+      hit.setAttribute("r", "26");
+      hit.setAttribute("fill", "transparent");
+      handleG.appendChild(hit);
+
+      const circle = document.createElementNS(SVG_NS, "circle");
+      circle.setAttribute("r", "15");
+      circle.setAttribute("fill", "#1E3A8A");
+      circle.setAttribute("stroke", "#FFFFFF");
+      circle.setAttribute("stroke-width", "2.5");
+      handleG.appendChild(circle);
+
+      const icon = document.createElementNS(SVG_NS, "path");
+      icon.setAttribute("d", "M 5 -3 A 6 6 0 1 0 6 2 M 5 -3 L 5 -7 M 5 -3 L 1 -3");
+      icon.setAttribute("fill", "none");
+      icon.setAttribute("stroke", "#FFFFFF");
+      icon.setAttribute("stroke-width", "2");
+      icon.setAttribute("stroke-linecap", "round");
+      icon.setAttribute("stroke-linejoin", "round");
+      handleG.appendChild(icon);
+
+      // 拖曳旋轉時即時顯示角度
+      if (state.drag && state.drag.type === "rotate") {
+        const deg = ((Math.round(shape.rotation) % 360) + 360) % 360;
+        const rect = document.createElementNS(SVG_NS, "rect");
+        rect.setAttribute("x", "22");
+        rect.setAttribute("y", "-12");
+        rect.setAttribute("width", "44");
+        rect.setAttribute("height", "24");
+        rect.setAttribute("rx", "8");
+        rect.setAttribute("fill", "#1E3A8A");
+        handleG.appendChild(rect);
+
+        const txt = document.createElementNS(SVG_NS, "text");
+        txt.setAttribute("x", "44");
+        txt.setAttribute("y", "0");
+        txt.setAttribute("text-anchor", "middle");
+        txt.setAttribute("dominant-baseline", "central");
+        txt.setAttribute("fill", "#FFFFFF");
+        txt.setAttribute("font-size", "12");
+        txt.setAttribute("font-weight", "700");
+        txt.textContent = `${deg}°`;
+        handleG.appendChild(txt);
+      }
+
+      handleG.addEventListener("pointerdown", (e) => onRotatePointerDown(e, shape.id));
+      layer.appendChild(handleG);
+    }
+
+    function updateBottomToolbar() {
+      const hint = document.getElementById("toolbar-empty-hint");
+      const btns = document.getElementById("toolbar-buttons");
+      if (state.selectedId && state.mode === "play") {
+        hint.classList.add("hidden");
+        btns.classList.remove("hidden");
+        btns.classList.add("flex");
+      } else {
+        hint.classList.remove("hidden");
+        btns.classList.add("hidden");
+        btns.classList.remove("flex");
+      }
+    }
+
+    /*************************************************************************
+     * 8. 拼砌模式：拖曳、旋轉、對齊與快捷操作（絕無翻轉）
+     *************************************************************************/
+    const gridSvg = document.getElementById("grid-svg");
+
+    function onShapePointerDown(e, id) {
+      if (state.mode !== "play") return;
+      e.stopPropagation();
+
+      const idx = state.shapes.findIndex(s => s.id === id);
+      if (idx === -1) return;
+      // 移到最上層
+      const [shape] = state.shapes.splice(idx, 1);
+      state.shapes.push(shape);
+      state.selectedId = shape.id;
+
+      const pt = getSVGCoords(e.clientX, e.clientY);
+      state.drag = {
+        type: "move",
+        id: shape.id,
+        startX: pt.x,
+        startY: pt.y,
+        origX: shape.x,
+        origY: shape.y
+      };
+
+      gridSvg.setPointerCapture(e.pointerId);
+      renderCanvas();
+      updateBottomToolbar();
+    }
+
+    function onRotatePointerDown(e, id) {
+      if (state.mode !== "play") return;
+      e.stopPropagation();
+      const shape = state.shapes.find(s => s.id === id);
+      if (!shape) return;
+
+      const pt = getSVGCoords(e.clientX, e.clientY);
+      const startAngle = Math.atan2(pt.y - shape.y, pt.x - shape.x) * (180 / Math.PI);
+      state.drag = {
+        type: "rotate",
+        id: shape.id,
+        origRot: shape.rotation,
+        startAngle
+      };
+
+      gridSvg.setPointerCapture(e.pointerId);
+      renderControlsLayer();
+    }
+
+    gridSvg.addEventListener("pointerdown", (e) => {
+      if (state.mode === "draw") {
+        handleDrawTap(e);
+        return;
+      }
+      // 拼砌模式點擊空白方格紙取消選取
+      if (state.selectedId) {
+        state.selectedId = null;
+        renderCanvas();
+        updateBottomToolbar();
+      }
+    });
+
+    gridSvg.addEventListener("pointermove", (e) => {
+      const pt = getSVGCoords(e.clientX, e.clientY);
+
+      if (state.mode === "draw") {
+        // 即時追蹤最接近的整數格點以顯示預覽線
+        const gx = Math.round(pt.x / GRID_SIZE);
+        const gy = Math.round(pt.y / GRID_SIZE);
+        if (!state.draw.hoverGrid || state.draw.hoverGrid.gx !== gx || state.draw.hoverGrid.gy !== gy) {
+          state.draw.hoverGrid = { gx, gy };
+          renderDrawLayer();
+        }
+        return;
+      }
+
+      if (!state.drag) return;
+      const shape = state.shapes.find(s => s.id === state.drag.id);
+      if (!shape) return;
+
+      if (state.drag.type === "move") {
+        shape.x = state.drag.origX + (pt.x - state.drag.startX);
+        shape.y = state.drag.origY + (pt.y - state.drag.startY);
+
+        if (state.gridSnap) {
+          snapShapeToGrid(shape);
+        }
+        renderCanvas();
+      } else if (state.drag.type === "rotate") {
+        const curAngle = Math.atan2(pt.y - shape.y, pt.x - shape.x) * (180 / Math.PI);
+        const rawRot = state.drag.origRot + (curAngle - state.drag.startAngle);
+        // 自動吸附 15° 倍數
+        shape.rotation = Math.round(rawRot / 15) * 15;
+        // 轉到 0°/90°/180°/270° 且開啟對齊時，自動貼齊方格紙格點
+        if (state.gridSnap && ((shape.rotation % 90) === 0)) {
+          snapShapeToGrid(shape);
+        }
+        renderCanvas();
+      }
+    });
+
+    function endDrag() {
+      if (!state.drag) return;
+      state.drag = null;
+      renderControlsLayer();
+    }
+    gridSvg.addEventListener("pointerup", endDrag);
+    gridSvg.addEventListener("pointercancel", endDrag);
+
+    // 底部快捷旋轉與操作按鈕
+    function rotateSelected(deltaDeg) {
+      if (!state.selectedId) return;
+      const shape = state.shapes.find(s => s.id === state.selectedId);
+      if (!shape) return;
+      shape.rotation = (shape.rotation + deltaDeg) % 360;
+      if (state.gridSnap && ((shape.rotation % 90) === 0)) {
+        snapShapeToGrid(shape);
+      }
+      renderCanvas();
+    }
+
+    function duplicateSelected() {
+      if (!state.selectedId) return;
+      const shape = state.shapes.find(s => s.id === state.selectedId);
+      if (!shape) return;
+      const copy = {
+        id: `s_${state.nextId++}`,
+        colorId: shape.colorId,
+        points: shape.points.map(p => [...p]),
+        x: shape.x + GRID_SIZE,
+        y: shape.y + GRID_SIZE,
+        rotation: shape.rotation
+      };
+      if (state.gridSnap && ((copy.rotation % 90) === 0)) {
+        snapShapeToGrid(copy);
+      }
+      state.shapes.push(copy);
+      state.selectedId = copy.id;
+      renderCanvas();
+      updateBottomToolbar();
+    }
+
+    function deleteSelected() {
+      if (!state.selectedId) return;
+      state.shapes = state.shapes.filter(s => s.id !== state.selectedId);
+      state.selectedId = null;
+      renderCanvas();
+      updateBottomToolbar();
+    }
+
+    /*************************************************************************
+     * 9. 同版面「畫新圖案」模式（直接在方格紙上逐點描繪）
+     *************************************************************************/
+    function renderDrawColorPicker() {
+      const container = document.getElementById("draw-color-picker");
+      container.innerHTML = "";
+      COLORS.forEach((c) => {
+        const active = c.id === state.draw.colorId;
+        const btn = document.createElement("button");
+        btn.title = c.name;
+        btn.className = `w-7 h-7 rounded-full border-2 transition-transform ${active ? "scale-110 ring-2 ring-[#1E3A8A] ring-offset-1" : "hover:scale-105"}`;
+        btn.style.backgroundColor = c.fill;
+        btn.style.borderColor = c.stroke;
+        btn.onclick = () => {
+          state.draw.colorId = c.id;
+          renderDrawColorPicker();
+          renderDrawLayer();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function handleDrawTap(e) {
+      const pt = getSVGCoords(e.clientX, e.clientY);
+      const gx = Math.round(pt.x / GRID_SIZE);
+      const gy = Math.round(pt.y / GRID_SIZE);
+      const pts = state.draw.points;
+
+      // 若已有至少 3 個頂點，點回起點即可直接閉合完成圖案
+      if (pts.length >= 3 && pts[0].gx === gx && pts[0].gy === gy) {
+        finishDrawShape();
+        return;
+      }
+
+      // 避免重複點同一個頂點
+      if (pts.some(p => p.gx === gx && p.gy === gy)) {
+        showToast("這個格點已選取，請選下一個頂點");
+        return;
+      }
+
+      pts.push({ gx, gy });
+      updateDrawControlsUI();
+      renderDrawLayer();
+    }
+
+    function undoDrawPoint() {
+      if (state.draw.points.length > 0) {
+        state.draw.points.pop();
+        updateDrawControlsUI();
+        renderDrawLayer();
+      }
+    }
+
+    function cancelDrawMode() {
+      setMode("play");
+    }
+
+    function finishDrawShape() {
+      const pts = state.draw.points;
+      if (pts.length < 3) {
+        showToast("請至少點選 3 個格點");
+        return;
+      }
+
+      const gridPts = pts.map(p => [p.gx, p.gy]);
+      const { localPoints, cx, cy } = gridPointsToLocalPixels(gridPts);
+
+      const newShape = {
+        id: `s_${state.nextId++}`,
+        colorId: state.draw.colorId,
+        points: localPoints,
+        x: cx,
+        y: cy,
+        rotation: 0
+      };
+
+      // 直接將新圖案留在方格紙原位，並自動切回拼砌模式
+      state.shapes.push(newShape);
+      state.selectedId = newShape.id;
+      setMode("play");
+      showToast("已建立新圖案，可直接拖拉與旋轉！");
+    }
+
+    function updateDrawControlsUI() {
+      const btnFinish = document.getElementById("btn-finish-draw");
+      const hint = document.getElementById("draw-hint-text");
+      const count = state.draw.points.length;
+
+      btnFinish.disabled = count < 3;
+      if (count === 0) {
+        hint.textContent = "點擊方格點描繪頂點，點回起點即完成";
+      } else if (count < 3) {
+        hint.textContent = `已點選 ${count} 個頂點，再點 ${3 - count} 個即可組成多邊形`;
+      } else {
+        hint.textContent = `已點選 ${count} 個頂點，點回綠色起點或按「完成圖案」`;
+      }
+    }
+
+    function renderDrawLayer() {
+      const layer = document.getElementById("draw-layer");
+      layer.innerHTML = "";
+      if (state.mode !== "draw") return;
+
+      const color = COLORS.find(c => c.id === state.draw.colorId) || COLORS[0];
+      const pts = state.draw.points;
+      const hover = state.draw.hoverGrid;
+
+      // 1. 若已有頂點，繪製已連線與半透明填色預覽
+      if (pts.length >= 2) {
+        const polyPreview = document.createElementNS(SVG_NS, "polygon");
+        polyPreview.setAttribute("points", pts.map(p => `${p.gx * GRID_SIZE},${p.gy * GRID_SIZE}`).join(" "));
+        polyPreview.setAttribute("fill", color.fill);
+        polyPreview.setAttribute("fill-opacity", "0.4");
+        polyPreview.setAttribute("stroke", "none");
+        layer.appendChild(polyPreview);
+
+        const polyline = document.createElementNS(SVG_NS, "polyline");
+        polyline.setAttribute("points", pts.map(p => `${p.gx * GRID_SIZE},${p.gy * GRID_SIZE}`).join(" "));
+        polyline.setAttribute("fill", "none");
+        polyline.setAttribute("stroke", color.stroke);
+        polyline.setAttribute("stroke-width", "3");
+        polyline.setAttribute("stroke-linecap", "round");
+        polyline.setAttribute("stroke-linejoin", "round");
+        layer.appendChild(polyline);
+
+        // 標示每條已畫出邊的格數長度
+        for (let i = 0; i < pts.length - 1; i++) {
+          drawEdgeLengthLabel(layer, pts[i], pts[i + 1]);
+        }
+      }
+
+      // 2. 即時預覽線（從最後一點連向滑鼠所在的格點）
+      if (pts.length >= 1 && hover) {
+        const last = pts[pts.length - 1];
+        if (last.gx !== hover.gx || last.gy !== hover.gy) {
+          const line = document.createElementNS(SVG_NS, "line");
+          line.setAttribute("x1", last.gx * GRID_SIZE);
+          line.setAttribute("y1", last.gy * GRID_SIZE);
+          line.setAttribute("x2", hover.gx * GRID_SIZE);
+          line.setAttribute("y2", hover.gy * GRID_SIZE);
+          line.setAttribute("stroke", color.stroke);
+          line.setAttribute("stroke-width", "2.2");
+          line.setAttribute("stroke-dasharray", "6 4");
+          line.setAttribute("opacity", "0.85");
+          layer.appendChild(line);
+
+          drawEdgeLengthLabel(layer, last, hover, true);
+        }
+      }
+
+      // 3. 游標吸附格點提示
+      if (hover) {
+        const dot = document.createElementNS(SVG_NS, "circle");
+        dot.setAttribute("cx", hover.gx * GRID_SIZE);
+        dot.setAttribute("cy", hover.gy * GRID_SIZE);
+        dot.setAttribute("r", "6");
+        dot.setAttribute("fill", "rgba(30, 58, 138, 0.2)");
+        dot.setAttribute("stroke", "#1E3A8A");
+        dot.setAttribute("stroke-width", "2");
+        dot.setAttribute("pointer-events", "none");
+        layer.appendChild(dot);
+      }
+
+      // 4. 繪製所有已點擊的頂點（起點特別標示為綠色）
+      pts.forEach((p, idx) => {
+        const x = p.gx * GRID_SIZE;
+        const y = p.gy * GRID_SIZE;
+
+        if (idx === 0 && pts.length >= 3) {
+          const ring = document.createElementNS(SVG_NS, "circle");
+          ring.setAttribute("cx", x);
+          ring.setAttribute("cy", y);
+          ring.setAttribute("r", "12");
+          ring.setAttribute("fill", "none");
+          ring.setAttribute("stroke", "#059669");
+          ring.setAttribute("stroke-width", "2.5");
+          ring.setAttribute("class", "pulse-ring");
+          layer.appendChild(ring);
+        }
+
+        const c = document.createElementNS(SVG_NS, "circle");
+        c.setAttribute("cx", x);
+        c.setAttribute("cy", y);
+        c.setAttribute("r", idx === 0 ? "7" : "5.5");
+        c.setAttribute("fill", idx === 0 ? "#059669" : "#1E3A8A");
+        c.setAttribute("stroke", "#FFFFFF");
+        c.setAttribute("stroke-width", "2");
+        layer.appendChild(c);
+      });
+    }
+
+    function drawEdgeLengthLabel(layer, p1, p2, isPreview = false) {
+      const midX = ((p1.gx + p2.gx) / 2) * GRID_SIZE;
+      const midY = ((p1.gy + p2.gy) / 2) * GRID_SIZE;
+      const len = Math.hypot(p2.gx - p1.gx, p2.gy - p1.gy);
+      const textStr = Number.isInteger(len) ? `${len}格` : `${len.toFixed(1)}格`;
+
+      const rect = document.createElementNS(SVG_NS, "rect");
+      rect.setAttribute("x", midX - 18);
+      rect.setAttribute("y", midY - 10);
+      rect.setAttribute("width", "36");
+      rect.setAttribute("height", "20");
+      rect.setAttribute("rx", "6");
+      rect.setAttribute("fill", isPreview ? "rgba(255,255,255,0.82)" : "rgba(255,255,255,0.95)");
+      rect.setAttribute("stroke", "#CBD5E1");
+      rect.setAttribute("stroke-width", "1");
+      layer.appendChild(rect);
+
+      const txt = document.createElementNS(SVG_NS, "text");
+      txt.setAttribute("x", midX);
+      txt.setAttribute("y", midY);
+      txt.setAttribute("text-anchor", "middle");
+      txt.setAttribute("dominant-baseline", "central");
+      txt.setAttribute("fill", "#1E3A8A");
+      txt.setAttribute("font-size", "11");
+      txt.setAttribute("font-weight", "700");
+      txt.textContent = textStr;
+      layer.appendChild(txt);
+    }
+
+    /*************************************************************************
+     * 10. 初始化
+     *************************************************************************/
+    window.addEventListener("DOMContentLoaded", () => {
+      renderPalette();
+      renderDrawColorPicker();
+      renderCanvas();
+      updateBottomToolbar();
+    });
+  </script>
+</body>
+</html>
